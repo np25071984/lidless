@@ -29,9 +29,6 @@ struct Policy {
     /// as it is; the next session's first check sets it again.
     var loggingOut = false
 
-    /// Set when mirroring the panel failed; cleared when docking changes.
-    var mirrorFailed = false
-
     /// Whether stopping relights the panel: only one this service darkened,
     /// since nothing would relight it on undock; one dimmed by hand stays as
     /// it is. Not at logout.
@@ -66,7 +63,6 @@ struct Policy {
             return lit ? .remember(brightness!) : .light
         }
         if docked != now {
-            mirrorFailed = false
             return now ? .darken : .light
         }
         if now {
@@ -82,29 +78,62 @@ struct Policy {
 // cursor and windows wander onto it, and if it is the main display it keeps
 // the menu bar, the Dock and every window. Mirroring it to an external display
 // makes that one main and leaves the panel no screen of its own.
-extension Policy {
+struct Mirroring {
+    /// Tries at one target before giving up, so that a mirror macOS refuses,
+    /// or accepts without the panel joining it, does not reconfigure the
+    /// displays on every poll. Five polls cover a display still settling
+    /// after a plug-in; docking changing, a wake and a new target each allow
+    /// five more.
+    static let attempts = 5
+
     struct External: Equatable {
         let id: UInt32
         let main: Bool
         let asleep: Bool
+        /// It shows another external display's picture, at the user's
+        /// choice: not a display the panel can mirror.
+        let mirrorsAnother: Bool
         let pixels: Int
     }
 
-    /// Whether the service mirrors the panel now: while docked and the panel
-    /// is in no mirror set. One the user set up, either way round, is left as
-    /// it is. Not at logout, and not again after a failure until docking
-    /// changes, so a refused mirror is not retried on every poll.
-    func mirrors(docked: Bool, panelInMirrorSet: Bool) -> Bool {
-        docked && !panelInMirrorSet && !loggingOut && !mirrorFailed
+    private var tries = 0
+    private var target: UInt32?
+    private var docked: Bool?
+
+    /// The display to mirror the panel to now, if any: while docked and the
+    /// panel is in no mirror set. Every reconfiguration moves windows, so the
+    /// mirror follows only the displays, never the panel's brightness, which
+    /// macOS relights over and over. A mirror in place, the user's or the
+    /// service's, is left as it is, docked or not. In particular, a monitor
+    /// switched off into standby stays online and counts as unplugged: the
+    /// panel is relit still mirrored, showing the whole desktop, scaled, and
+    /// nothing moves now or when the monitor comes back. Unplugging dissolves
+    /// the mirror by itself. Nothing at logout: macOS undoes the service's
+    /// mirror as it exits.
+    /// `woke`: after wake, a display that refused while settling may not now.
+    mutating func next(docked now: Bool, panelInMirrorSet: Bool, externals: [External],
+                       woke: Bool = false, loggingOut: Bool = false) -> UInt32? {
+        if loggingOut { return nil }
+        if now != docked || woke || panelInMirrorSet { tries = 0 }
+        docked = now
+        guard now, !panelInMirrorSet, let next = Mirroring.target(externals) else { return nil }
+        if next != target {
+            target = next
+            tries = 0
+        }
+        guard tries < Mirroring.attempts else { return nil }
+        tries += 1
+        return next
     }
 
     /// The display the panel mirrors: the main one if it is external, so
     /// that nothing moves; else the largest, which becomes main and gets the
-    /// menu bar and the Dock; the first on a tie. Never an asleep one.
-    static func mirrorTarget(_ externals: [External]) -> UInt32? {
-        let awake = externals.filter { !$0.asleep }
-        if let main = awake.first(where: \.main) { return main.id }
-        return awake.reduce(nil as External?) { best, next in
+    /// menu bar and the Dock; the first on a tie. Never an asleep one, nor one
+    /// that itself mirrors another.
+    static func target(_ externals: [External]) -> UInt32? {
+        let candidates = externals.filter { !$0.asleep && !$0.mirrorsAnother }
+        if let main = candidates.first(where: \.main) { return main.id }
+        return candidates.reduce(nil as External?) { best, next in
             best.map { next.pixels > $0.pixels ? next : $0 } ?? next
         }?.id
     }

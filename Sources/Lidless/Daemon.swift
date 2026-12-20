@@ -25,6 +25,9 @@ final class Daemon {
     static let startDelays: [TimeInterval] = [3, 10, 30]
 
     private var policy = Policy()
+    private var mirroring = Mirroring()
+    /// Set on wake, until the next check: see `Mirroring.next`.
+    private var woke = false
     private var pending: DispatchWorkItem?
     /// Survives coalescing, so a reconfiguration callback cannot cancel a
     /// wake's reassert.
@@ -70,6 +73,7 @@ final class Daemon {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 guard let self else { return }
                 log("\(note.name.rawValue)")
+                self.woke = true
                 self.schedule(after: Daemon.relightDelay, reassert: true)
                 // An external display may still report asleep for a moment
                 // after the wake notification; until then it is not unplugged.
@@ -164,18 +168,18 @@ final class Daemon {
         if before != docked {
             log("docked: \(before.map { "\($0)" } ?? "unknown") -> \(docked)")
         }
+        let woke = self.woke
+        self.woke = false
+        let target = mirroring.next(
+            docked: docked, panelInMirrorSet: Display.inMirrorSet(panel), externals: Display.externals(),
+            woke: woke, loggingOut: policy.loggingOut)
         // After darkening, which notes the level: a mirroring panel's level
         // is not worth noting.
         Daemon.perform(action, on: panel)
-        mirror(panel, docked: docked)
-    }
-
-    private func mirror(_ panel: CGDirectDisplayID, docked: Bool) {
-        guard policy.mirrors(docked: docked, panelInMirrorSet: Display.inMirrorSet(panel)),
-              let target = Policy.mirrorTarget(Display.externals()) else { return }
-        let rc = Display.mirror(panel, to: target)
-        log("built-in \(panel) mirrors \(target) (rc \(rc.rawValue))")
-        if rc != .success { policy.mirrorFailed = true }
+        if let target {
+            let rc = Display.mirror(panel, to: target)
+            log("built-in \(panel) mirrors \(target) (rc \(rc.rawValue))")
+        }
     }
 
     static func perform(_ action: Policy.Action, on panel: CGDirectDisplayID) {

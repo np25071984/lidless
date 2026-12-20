@@ -162,68 +162,127 @@ struct PolicyTests {
 
 @Suite("Mirroring")
 struct MirroringTests {
-    func external(_ id: UInt32, main: Bool = false, asleep: Bool = false, pixels: Int = 2560 * 1440) -> Policy.External {
-        .init(id: id, main: main, asleep: asleep, pixels: pixels)
+    func external(_ id: UInt32, main: Bool = false, asleep: Bool = false, mirrorsAnother: Bool = false,
+                  pixels: Int = 2560 * 1440) -> Mirroring.External {
+        .init(id: id, main: main, asleep: asleep, mirrorsAnother: mirrorsAnother, pixels: pixels)
+    }
+
+    /// One external display, 2; docked, and the panel not mirrored, unless said.
+    func next(_ mirroring: inout Mirroring, docked: Bool = true, inSet: Bool = false, woke: Bool = false) -> UInt32? {
+        mirroring.next(docked: docked, panelInMirrorSet: inSet, externals: [external(2, main: true)], woke: woke)
+    }
+
+    /// A service that has tried and given up.
+    func gaveUp() -> Mirroring {
+        var mirroring = Mirroring()
+        for _ in 0..<Mirroring.attempts { _ = next(&mirroring) }
+        return mirroring
     }
 
     @Test("docked and the panel in no mirror set: mirror it, so the cursor and windows cannot go onto the dark panel")
     func mirrorsWhenDocked() {
-        #expect(Policy().mirrors(docked: true, panelInMirrorSet: false))
+        var mirroring = Mirroring()
+        #expect(next(&mirroring) == 2)
     }
 
     @Test("undocked: no mirror, there is nothing to mirror to")
     func notUndocked() {
-        #expect(!Policy().mirrors(docked: false, panelInMirrorSet: false))
+        var mirroring = Mirroring()
+        #expect(next(&mirroring, docked: false) == nil)
     }
 
-    @Test("the panel already in a mirror set, the user's or this service's: leave it")
-    func leavesExistingMirror() {
-        #expect(!Policy().mirrors(docked: true, panelInMirrorSet: true))
+    @Test("a mirror in place, the user's or the service's, either way round: leave it")
+    func leavesMirror() {
+        var mirroring = Mirroring()
+        #expect(next(&mirroring, inSet: true) == nil)
+    }
+
+    @Test("undocked by standby with the mirror still in place: leave it, so the relit panel shows the desktop and nothing moves")
+    func keepsMirrorOnStandby() {
+        var mirroring = Mirroring()
+        _ = next(&mirroring)
+        #expect(next(&mirroring, docked: false, inSet: true) == nil)
+        #expect(next(&mirroring, inSet: true) == nil)
+    }
+
+    @Test("separated while docked, by the user or by macOS: mirror again")
+    func remirrorsWhileDocked() {
+        var mirroring = Mirroring()
+        _ = next(&mirroring)
+        _ = next(&mirroring, inSet: true)
+        #expect(next(&mirroring) == 2)
     }
 
     @Test("logging out: no mirror; macOS undoes the service's own as it exits")
     func notLoggingOut() {
-        var policy = Policy()
-        policy.loggingOut = true
-        #expect(!policy.mirrors(docked: true, panelInMirrorSet: false))
+        var mirroring = Mirroring()
+        #expect(mirroring.next(docked: true, panelInMirrorSet: false, externals: [external(2)], loggingOut: true) == nil)
     }
 
-    @Test("a refused mirror is not retried on every poll, only after docking changes")
-    func failureWaitsForDockingChange() {
-        var policy = Policy()
-        _ = policy.next(docked: true, brightness: 0.7)
-        policy.mirrorFailed = true
-        _ = policy.next(docked: true, brightness: 0)
-        #expect(!policy.mirrors(docked: true, panelInMirrorSet: false))
-        _ = policy.next(docked: false, brightness: 0)
-        _ = policy.next(docked: true, brightness: 0.7)
-        #expect(policy.mirrors(docked: true, panelInMirrorSet: false))
+    @Test("a mirror that fails, or succeeds without the panel joining it, is tried a few times, not on every poll")
+    func givesUp() {
+        var mirroring = Mirroring()
+        for _ in 0..<Mirroring.attempts { #expect(next(&mirroring) == 2) }
+        #expect(next(&mirroring) == nil)
+    }
+
+    @Test("after giving up, a wake tries again: a display that refused while settling may not now")
+    func wakeRetries() {
+        var mirroring = gaveUp()
+        #expect(next(&mirroring, woke: true) == 2)
+    }
+
+    @Test("after giving up, undocking and docking again tries again")
+    func dockingChangeRetries() {
+        var mirroring = gaveUp()
+        _ = next(&mirroring, docked: false)
+        #expect(next(&mirroring) == 2)
+    }
+
+    @Test("after giving up, a new target tries again: one display refusing says nothing about another")
+    func newTargetRetries() {
+        var mirroring = gaveUp()
+        let both = [external(2), external(3, main: true)]
+        #expect(mirroring.next(docked: true, panelInMirrorSet: false, externals: both) == 3)
+    }
+
+    @Test("a mirror that took resets the count, so a later separation is mended again")
+    func successResets() {
+        var mirroring = Mirroring()
+        for _ in 1..<Mirroring.attempts { _ = next(&mirroring) }
+        _ = next(&mirroring, inSet: true)
+        for _ in 0..<Mirroring.attempts { #expect(next(&mirroring) == 2) }
     }
 
     @Test("the main display is external: mirror that one, so nothing moves")
     func targetsMain() {
-        #expect(Policy.mirrorTarget([external(2, pixels: 3840 * 2160), external(3, main: true)]) == 3)
+        #expect(Mirroring.target([external(2, pixels: 3840 * 2160), external(3, main: true)]) == 3)
     }
 
     @Test("the panel is main: mirror the largest external display, which gets the menu bar and the Dock")
     func targetsLargest() {
-        #expect(Policy.mirrorTarget([external(2), external(3, pixels: 3840 * 2160), external(4)]) == 3)
+        #expect(Mirroring.target([external(2), external(3, pixels: 3840 * 2160), external(4)]) == 3)
     }
 
     @Test("equal sizes: the first")
     func targetsFirstOnTie() {
-        #expect(Policy.mirrorTarget([external(2), external(3)]) == 2)
+        #expect(Mirroring.target([external(2), external(3)]) == 2)
     }
 
     @Test("never an asleep display: mirroring to one would leave nothing to see")
     func skipsAsleep() {
-        #expect(Policy.mirrorTarget([external(2, main: true, asleep: true), external(3)]) == 3)
-        #expect(Policy.mirrorTarget([external(2, asleep: true)]) == nil)
+        #expect(Mirroring.target([external(2, main: true, asleep: true), external(3)]) == 3)
+        #expect(Mirroring.target([external(2, asleep: true)]) == nil)
+    }
+
+    @Test("never a display that mirrors another: macOS refuses it; the one it mirrors is the target")
+    func skipsMirrors() {
+        #expect(Mirroring.target([external(2), external(3, mirrorsAnother: true, pixels: 3840 * 2160)]) == 2)
     }
 
     @Test("no external display: no target")
     func noTarget() {
-        #expect(Policy.mirrorTarget([]) == nil)
+        #expect(Mirroring.target([]) == nil)
     }
 }
 

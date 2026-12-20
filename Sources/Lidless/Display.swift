@@ -42,11 +42,12 @@ enum Display {
             screensAsleep: screensAsleep)
     }
 
-    static func externals() -> [Policy.External] {
+    static func externals() -> [Mirroring.External] {
         let main = CGMainDisplayID()
         return online().filter { CGDisplayIsBuiltin($0) == 0 }.map {
-            Policy.External(id: $0, main: $0 == main, asleep: CGDisplayIsAsleep($0) != 0,
-                            pixels: CGDisplayPixelsWide($0) * CGDisplayPixelsHigh($0))
+            Mirroring.External(id: $0, main: $0 == main, asleep: CGDisplayIsAsleep($0) != 0,
+                               mirrorsAnother: CGDisplayMirrorsDisplay($0) != kCGNullDirectDisplay,
+                               pixels: CGDisplayPixelsWide($0) * CGDisplayPixelsHigh($0))
         }
     }
 
@@ -59,7 +60,7 @@ enum Display {
     /// `.forAppOnly`: macOS undoes the mirror when this process exits, however
     /// it exits, even on `kill -9`. So stopping, uninstalling, logging out or
     /// a crash puts back the arrangement the user had, and lidless never has
-    /// to remember that it made a mirror. A mirror set up by `lidless once`
+    /// to save across runs that it made a mirror. A mirror set up by `lidless once`
     /// would be undone at once, so only the service mirrors.
     static func mirror(_ panel: CGDirectDisplayID, to target: CGDirectDisplayID) -> CGError {
         var config: CGDisplayConfigRef?
