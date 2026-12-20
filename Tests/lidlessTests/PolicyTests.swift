@@ -168,8 +168,10 @@ struct MirroringTests {
     }
 
     /// One external display, 2; docked, and the panel not mirrored, unless said.
-    func next(_ mirroring: inout Mirroring, docked: Bool = true, inSet: Bool = false, woke: Bool = false) -> UInt32? {
-        mirroring.next(docked: docked, panelInMirrorSet: inSet, externals: [external(2, main: true)], woke: woke)
+    func next(_ mirroring: inout Mirroring, docked: Bool = true, inSet: Bool = false, active: Bool = true,
+              woke: Bool = false, externals: [Mirroring.External]? = nil) -> UInt32? {
+        mirroring.next(docked: docked, panelInMirrorSet: inSet, panelActive: active || inSet,
+                       externals: externals ?? [external(2, main: true)], woke: woke)
     }
 
     /// A service that has tried and given up.
@@ -216,7 +218,8 @@ struct MirroringTests {
     @Test("logging out: no mirror; macOS undoes the service's own as it exits")
     func notLoggingOut() {
         var mirroring = Mirroring()
-        #expect(mirroring.next(docked: true, panelInMirrorSet: false, externals: [external(2)], loggingOut: true) == nil)
+        #expect(mirroring.next(docked: true, panelInMirrorSet: false, panelActive: true, externals: [external(2)],
+                               loggingOut: true) == nil)
     }
 
     @Test("a mirror that fails, or succeeds without the panel joining it, is tried a few times, not on every poll")
@@ -242,8 +245,26 @@ struct MirroringTests {
     @Test("after giving up, a new target tries again: one display refusing says nothing about another")
     func newTargetRetries() {
         var mirroring = gaveUp()
-        let both = [external(2), external(3, main: true)]
-        #expect(mirroring.next(docked: true, panelInMirrorSet: false, externals: both) == 3)
+        #expect(next(&mirroring, externals: [external(2), external(3, main: true)]) == 3)
+    }
+
+    @Test("a target that changes back and forth keeps its count, so the displays are not reconfigured on every poll")
+    func alternatingTargetGivesUp() {
+        var mirroring = Mirroring()
+        let two = [external(2, main: true), external(3)]
+        let three = [external(2, main: true, asleep: true), external(3)]
+        for _ in 0..<Mirroring.attempts {
+            #expect(next(&mirroring, externals: two) == 2)
+            #expect(next(&mirroring, externals: three) == 3)
+        }
+        #expect(next(&mirroring, externals: two) == nil)
+        #expect(next(&mirroring, externals: three) == nil)
+    }
+
+    @Test("the lid shut: the panel is inactive and already no screen; mirroring it would only reconfigure the displays")
+    func notLidShut() {
+        var mirroring = Mirroring()
+        #expect(next(&mirroring, active: false) == nil)
     }
 
     @Test("a mirror that took resets the count, so a later separation is mended again")

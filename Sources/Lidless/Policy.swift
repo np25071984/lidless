@@ -82,8 +82,9 @@ struct Mirroring {
     /// Tries at one target before giving up, so that a mirror macOS refuses,
     /// or accepts without the panel joining it, does not reconfigure the
     /// displays on every poll. Five polls cover a display still settling
-    /// after a plug-in; docking changing, a wake and a new target each allow
-    /// five more.
+    /// after a plug-in; docking changing and a wake allow five more. Counted
+    /// for each target, so a target that changes back and forth does not
+    /// start the count over.
     static let attempts = 5
 
     struct External: Equatable {
@@ -96,8 +97,7 @@ struct Mirroring {
         let pixels: Int
     }
 
-    private var tries = 0
-    private var target: UInt32?
+    private var tries: [UInt32: Int] = [:]
     private var docked: Bool?
 
     /// The display to mirror the panel to now, if any: while docked and the
@@ -110,19 +110,17 @@ struct Mirroring {
     /// nothing moves now or when the monitor comes back. Unplugging dissolves
     /// the mirror by itself. Nothing at logout: macOS undoes the service's
     /// mirror as it exits.
+    /// An inactive panel in no mirror set has its lid shut: it is no screen
+    /// already, and mirroring it would only reconfigure the displays.
     /// `woke`: after wake, a display that refused while settling may not now.
-    mutating func next(docked now: Bool, panelInMirrorSet: Bool, externals: [External],
+    mutating func next(docked now: Bool, panelInMirrorSet: Bool, panelActive: Bool, externals: [External],
                        woke: Bool = false, loggingOut: Bool = false) -> UInt32? {
         if loggingOut { return nil }
-        if now != docked || woke || panelInMirrorSet { tries = 0 }
+        if now != docked || woke || panelInMirrorSet { tries = [:] }
         docked = now
-        guard now, !panelInMirrorSet, let next = Mirroring.target(externals) else { return nil }
-        if next != target {
-            target = next
-            tries = 0
-        }
-        guard tries < Mirroring.attempts else { return nil }
-        tries += 1
+        guard now, panelActive, !panelInMirrorSet, let next = Mirroring.target(externals) else { return nil }
+        guard tries[next, default: 0] < Mirroring.attempts else { return nil }
+        tries[next, default: 0] += 1
         return next
     }
 
