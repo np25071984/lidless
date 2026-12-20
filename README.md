@@ -124,6 +124,8 @@ The state write is guarded by a cached comparison. Without that guard it would r
 
 ## Known limitation
 
+An iPad used with Sidecar, or a screen you AirPlay to, counts as an external monitor: the panel goes dark, and if the built-in panel is the main display, it is mirrored to the iPad or screen, which then gets the menu bar, the Dock and every window. Run `lidless stop` while you use one.
+
 Setups with several external monitors have not yet been checked on a real desk. The panel should mirror the main external display, or the largest one if the built-in panel is main, with the others staying separate screens. Please open an issue if it does something else.
 
 ## Changelog
