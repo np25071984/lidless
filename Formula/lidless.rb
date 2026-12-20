@@ -1,8 +1,8 @@
 class Lidless < Formula
   desc "Keep the built-in MacBook display dark while an external monitor is connected"
   homepage "https://github.com/np25071984/lidless"
-  url "https://github.com/np25071984/lidless/releases/download/v0.3.0/lidless-macos.tar.gz"
-  sha256 "9d4eb7715b1407144dc800d21792e52b49270de1d2b74de0fc6e8e1d15e34495"
+  url "https://github.com/np25071984/lidless/releases/download/v0.4.0/lidless-macos.tar.gz"
+  sha256 "0e81f7c00bc77b21624874f10fbb6339b5710351610b5a34ab95bef635b7e82f"
   license "MIT"
 
   depends_on :macos
