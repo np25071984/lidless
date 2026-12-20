@@ -29,6 +29,9 @@ struct Policy {
     /// as it is; the next session's first check sets it again.
     var loggingOut = false
 
+    /// Set when mirroring the panel failed; cleared when docking changes.
+    var mirrorFailed = false
+
     /// Whether stopping relights the panel: only one this service darkened,
     /// since nothing would relight it on undock; one dimmed by hand stays as
     /// it is. Not at logout.
@@ -63,6 +66,7 @@ struct Policy {
             return lit ? .remember(brightness!) : .light
         }
         if docked != now {
+            mirrorFailed = false
             return now ? .darken : .light
         }
         if now {
@@ -71,6 +75,38 @@ struct Policy {
         // Undocked and unchanged: follow the level the user picks, so that
         // undocking later restores it.
         return lit ? .remember(brightness!) : .nothing
+    }
+}
+
+// Mirroring. A dark panel is still a display to macOS: in extended mode the
+// cursor and windows wander onto it, and if it is the main display it keeps
+// the menu bar, the Dock and every window. Mirroring it to an external display
+// makes that one main and leaves the panel no screen of its own.
+extension Policy {
+    struct External: Equatable {
+        let id: UInt32
+        let main: Bool
+        let asleep: Bool
+        let pixels: Int
+    }
+
+    /// Whether the service mirrors the panel now: while docked and the panel
+    /// is in no mirror set. One the user set up, either way round, is left as
+    /// it is. Not at logout, and not again after a failure until docking
+    /// changes, so a refused mirror is not retried on every poll.
+    func mirrors(docked: Bool, panelInMirrorSet: Bool) -> Bool {
+        docked && !panelInMirrorSet && !loggingOut && !mirrorFailed
+    }
+
+    /// The display the panel mirrors: the main one if it is external, so
+    /// that nothing moves; else the largest, which becomes main and gets the
+    /// menu bar and the Dock; the first on a tie. Never an asleep one.
+    static func mirrorTarget(_ externals: [External]) -> UInt32? {
+        let awake = externals.filter { !$0.asleep }
+        if let main = awake.first(where: \.main) { return main.id }
+        return awake.reduce(nil as External?) { best, next in
+            best.map { next.pixels > $0.pixels ? next : $0 } ?? next
+        }?.id
     }
 }
 

@@ -160,6 +160,73 @@ struct PolicyTests {
     }
 }
 
+@Suite("Mirroring")
+struct MirroringTests {
+    func external(_ id: UInt32, main: Bool = false, asleep: Bool = false, pixels: Int = 2560 * 1440) -> Policy.External {
+        .init(id: id, main: main, asleep: asleep, pixels: pixels)
+    }
+
+    @Test("docked and the panel in no mirror set: mirror it, so the cursor and windows cannot go onto the dark panel")
+    func mirrorsWhenDocked() {
+        #expect(Policy().mirrors(docked: true, panelInMirrorSet: false))
+    }
+
+    @Test("undocked: no mirror, there is nothing to mirror to")
+    func notUndocked() {
+        #expect(!Policy().mirrors(docked: false, panelInMirrorSet: false))
+    }
+
+    @Test("the panel already in a mirror set, the user's or this service's: leave it")
+    func leavesExistingMirror() {
+        #expect(!Policy().mirrors(docked: true, panelInMirrorSet: true))
+    }
+
+    @Test("logging out: no mirror; macOS undoes the service's own as it exits")
+    func notLoggingOut() {
+        var policy = Policy()
+        policy.loggingOut = true
+        #expect(!policy.mirrors(docked: true, panelInMirrorSet: false))
+    }
+
+    @Test("a refused mirror is not retried on every poll, only after docking changes")
+    func failureWaitsForDockingChange() {
+        var policy = Policy()
+        _ = policy.next(docked: true, brightness: 0.7)
+        policy.mirrorFailed = true
+        _ = policy.next(docked: true, brightness: 0)
+        #expect(!policy.mirrors(docked: true, panelInMirrorSet: false))
+        _ = policy.next(docked: false, brightness: 0)
+        _ = policy.next(docked: true, brightness: 0.7)
+        #expect(policy.mirrors(docked: true, panelInMirrorSet: false))
+    }
+
+    @Test("the main display is external: mirror that one, so nothing moves")
+    func targetsMain() {
+        #expect(Policy.mirrorTarget([external(2, pixels: 3840 * 2160), external(3, main: true)]) == 3)
+    }
+
+    @Test("the panel is main: mirror the largest external display, which gets the menu bar and the Dock")
+    func targetsLargest() {
+        #expect(Policy.mirrorTarget([external(2), external(3, pixels: 3840 * 2160), external(4)]) == 3)
+    }
+
+    @Test("equal sizes: the first")
+    func targetsFirstOnTie() {
+        #expect(Policy.mirrorTarget([external(2), external(3)]) == 2)
+    }
+
+    @Test("never an asleep display: mirroring to one would leave nothing to see")
+    func skipsAsleep() {
+        #expect(Policy.mirrorTarget([external(2, main: true, asleep: true), external(3)]) == 3)
+        #expect(Policy.mirrorTarget([external(2, asleep: true)]) == nil)
+    }
+
+    @Test("no external display: no target")
+    func noTarget() {
+        #expect(Policy.mirrorTarget([]) == nil)
+    }
+}
+
 @Suite("Saved level")
 struct SavedLevelTests {
     @Test("a saved level is restored, whitespace and all")

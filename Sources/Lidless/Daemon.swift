@@ -164,7 +164,18 @@ final class Daemon {
         if before != docked {
             log("docked: \(before.map { "\($0)" } ?? "unknown") -> \(docked)")
         }
+        // After darkening, which notes the level: a mirroring panel's level
+        // is not worth noting.
         Daemon.perform(action, on: panel)
+        mirror(panel, docked: docked)
+    }
+
+    private func mirror(_ panel: CGDirectDisplayID, docked: Bool) {
+        guard policy.mirrors(docked: docked, panelInMirrorSet: Display.inMirrorSet(panel)),
+              let target = Policy.mirrorTarget(Display.externals()) else { return }
+        let rc = Display.mirror(panel, to: target)
+        log("built-in \(panel) mirrors \(target) (rc \(rc.rawValue))")
+        if rc != .success { policy.mirrorFailed = true }
     }
 
     static func perform(_ action: Policy.Action, on panel: CGDirectDisplayID) {

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/np25071984/lidless/actions/workflows/ci.yml/badge.svg)](https://github.com/np25071984/lidless/actions/workflows/ci.yml)
 
-Turns the built-in MacBook display off whenever an external monitor is connected, and restores its previous brightness when you unplug — clamshell-mode behaviour without closing the lid.
+Keeps the built-in MacBook display dark whenever an external monitor is connected, with the pointer and every window on the monitor, and restores its previous brightness when you unplug — clamshell-mode behaviour without closing the lid.
 
 A single small binary run as a launchd service: no app, no Dock icon, no menu bar, and no privacy permission to grant. You control it with `lidless start | stop | status | …`.
 
@@ -13,6 +13,8 @@ A single small binary run as a launchd service: no app, no Dock icon, no menu ba
 **Turning it off by hand is a chore.** It takes several presses of the brightness key, or a drag of the brightness slider all the way down: a routine nobody asked for, every time you dock.
 
 **It doesn't last.** Whenever the Mac, or just its displays, wake from sleep, or you plug in the charger, macOS lights the built-in screen again, and you do it all over.
+
+**A dark screen is still a screen.** With its brightness at zero, the built-in panel is still part of the desktop: the pointer and windows wander onto it, and if it is the main display it keeps the menu bar, the Dock and every window, leaving the monitor an empty desktop.
 
 ## Install
 
@@ -64,7 +66,7 @@ swift test                                   # the decision logic
 | Command | |
 |---|---|
 | `lidless start` | start the service, writing its launchd file if it is missing or points at another binary |
-| `lidless stop` | stop it and relight the panel; it starts again at the next login |
+| `lidless stop` | stop it, relight the panel and undo its mirroring; it starts again at the next login |
 | `lidless restart` | restart it |
 | `lidless status` | launchd state, pid, log, docking state, the brightness to restore, and every online display. Exits 0 when running, 3 when not. |
 | `lidless logs` | follow the service's log |
@@ -95,7 +97,7 @@ Two details that are easy to get wrong:
 - **The built-in panel is found via `CGGetOnlineDisplayList`, not `CGGetActiveDisplayList`.** With the lid shut or while mirroring, it drops out of the active list while still being the display whose backlight matters.
 - **Docking state is polled every 2 seconds rather than driven by `CGDisplayRegisterReconfigurationCallback`.** That callback is not delivered to a background launchd agent, which fails silently — the process stays alive with an empty error log and simply never reacts. The callback is still registered as a fast path when it does fire.
 
-Brightness is only written when the docking state *changes*, and while docked on wake (of the Mac, or of the displays alone), when the power source changes and shortly after login, because macOS relights the panel itself then. Otherwise brightness is left to you and to macOS's own rules, such as dimming on battery. On those a lit panel is switched off again, whoever lit it; to keep the built-in panel on while docked, `lidless stop`. The level restored on undock stays the one noted on docking, not the one macOS relit the panel at. An external display that reports asleep while macOS has put the displays to sleep still counts as plugged in. One that reports asleep otherwise has been switched off into standby, and counts as unplugged, like one that goes offline when switched off. macOS's display sleep and wake notifications arrive only to a process running a full app event loop, so the service runs one, with no Dock icon or menu. On its first check while undocked, the service keeps the current brightness, and restores the saved one only if the panel was left dark. When the service stops while docked, it relights the panel first, except at logout (and so at restart and shut down): lighting the panel while macOS switches to the login window can freeze the Mac. From logout on, the panel is left as it is, dark at the login window, until the next session's first check. The rules are specified by `Tests/lidlessTests/PolicyTests.swift`.
+Brightness is only written when the docking state *changes*, and while docked on wake (of the Mac, or of the displays alone), when the power source changes and shortly after login, because macOS relights the panel itself then. Otherwise brightness is left to you and to macOS's own rules, such as dimming on battery. On those a lit panel is switched off again, whoever lit it; to keep the built-in panel on while docked, `lidless stop`. The level restored on undock stays the one noted on docking, not the one macOS relit the panel at. An external display that reports asleep while macOS has put the displays to sleep still counts as plugged in. One that reports asleep otherwise has been switched off into standby, and counts as unplugged, like one that goes offline when switched off. macOS's display sleep and wake notifications arrive only to a process running a full app event loop, so the service runs one, with no Dock icon or menu. On its first check while undocked, the service keeps the current brightness, and restores the saved one only if the panel was left dark. When the service stops while docked, it relights the panel first, except at logout (and so at restart and shut down): lighting the panel while macOS switches to the login window can freeze the Mac. From logout on, the panel is left as it is, dark at the login window, until the next session's first check. While docked, the service also mirrors the built-in panel to an external display, so the panel is no screen of its own: the pointer cannot reach it and no window can sit on it. It mirrors to the main display if that is external, so nothing moves; otherwise to the largest external display, which becomes main and gets the menu bar, the Dock and every window. The external display keeps its own resolution; macOS scales the dark panel's picture to match. A mirror you set up yourself, either way round, is left as it is. The mirror is made with `CGCompleteDisplayConfiguration(…, .forAppOnly)`, so macOS undoes it as soon as the service exits, however it exits, even if it crashes: stopping, uninstalling or logging out always puts back the arrangement you had. Unplugging undoes it too, and the service mirrors again when you plug in. `lidless once` does not mirror, since macOS would undo it as the command exits. The rules are specified by `Tests/lidlessTests/PolicyTests.swift`.
 
 The binary carries an ad-hoc signature only. lidless asks for no privacy permission, so nothing is tied to its signature or path, and an upgrade or a move needs nothing granted again.
 
@@ -114,11 +116,23 @@ Roughly 2–4 seconds of CPU per day, about 0.003% of one core. Over a 10-second
 
 The state write is guarded by a cached comparison. Without that guard it would rewrite the same value on every tick while undocked: 43,200 disk writes a day, and most of the tool's cost.
 
+## FAQ
+
+**Does it disable the display, or just darken it?** It darkens it and mirrors it to the external display. Disabling the panel outright needs private SkyLight calls that can leave the Mac with no usable display if something goes wrong mid-change, after an unplug, sleep or crash. Mirroring fails safe: at worst, both screens show the same picture. While mirrored, macOS sees one screen, so the pointer and windows stay on the monitor.
+
+**Can I use the built-in panel as a second screen while docked?** Not with lidless running: it mirrors the panel again if you separate it. Run `lidless stop` for that, and `lidless start` to go back.
+
 ## Known limitation
 
-The panel goes dark but stays a display as far as macOS is concerned, so in extended-display mode the cursor and windows can still wander onto a black screen. Genuinely disconnecting it needs private SkyLight calls that are fragile across OS versions. Mirroring the built-in to the external avoids the problem.
+Setups with several external monitors have not yet been checked on a real desk. The panel should mirror the main external display, or the largest one if the built-in panel is main, with the others staying separate screens. Please open an issue if it does something else.
 
 ## Changelog
+
+### 0.4.0 — 2026-12-20
+
+While docked, mirror the dark built-in panel to the external display, so the pointer and windows can no longer wander onto it. Where the built-in panel was the main display, as on a fresh install, the menu bar, the Dock and every window stayed on it, dark, while the monitor showed an empty desktop; they now move to the monitor. A mirror you set up yourself is left as it is, and stopping the service puts back the arrangement you had.
+
+Upgrading: run the installer again, or with Homebrew: `brew upgrade lidless && brew services restart lidless`. To keep using the panel as a second screen while docked, run `lidless stop`.
 
 ### 0.3.0 — 2026-11-18
 
