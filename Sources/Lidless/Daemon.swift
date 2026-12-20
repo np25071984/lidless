@@ -15,7 +15,8 @@ final class Daemon {
     static let settleDelay: TimeInterval = 1
     /// macOS relights the panel a moment after the notification for: system
     /// wake; display wake alone (the displays slept on idle, the Mac did not);
-    /// and a power source change, where its dim-on-battery rule raises a dark
+    /// opening the lid, which comes with no notification but with the panel
+    /// being mirrored again; and a power source change, where its dim-on-battery rule raises a dark
     /// panel by one step on plugging in the charger. Act once it has.
     static let relightDelay: TimeInterval = 3
     /// macOS also relights the panel as a login session finishes loading,
@@ -25,6 +26,9 @@ final class Daemon {
     static let startDelays: [TimeInterval] = [3, 10, 30]
 
     private var policy = Policy()
+    private var mirroring = Mirroring()
+    /// Set on wake, until the next check: see `Mirroring.next`.
+    private var woke = false
     private var pending: DispatchWorkItem?
     /// Survives coalescing, so a reconfiguration callback cannot cancel a
     /// wake's reassert.
@@ -70,6 +74,7 @@ final class Daemon {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 guard let self else { return }
                 log("\(note.name.rawValue)")
+                self.woke = true
                 self.schedule(after: Daemon.relightDelay, reassert: true)
                 // An external display may still report asleep for a moment
                 // after the wake notification; until then it is not unplugged.
@@ -164,7 +169,22 @@ final class Daemon {
         if before != docked {
             log("docked: \(before.map { "\($0)" } ?? "unknown") -> \(docked)")
         }
+        let woke = self.woke
+        self.woke = false
+        let target = mirroring.next(
+            docked: docked, panelInMirrorSet: Display.inMirrorSet(panel),
+            panelActive: CGDisplayIsActive(panel) != 0, externals: Display.externals(),
+            woke: woke, loggingOut: policy.loggingOut)
+        // After darkening, which notes the level: a mirroring panel's level
+        // is not worth noting.
         Daemon.perform(action, on: panel)
+        if let target {
+            let rc = Display.mirror(panel, to: target)
+            log("built-in \(panel) mirrors \(target) (rc \(rc.rawValue))")
+            // The panel is mirrored again when the lid opens, and macOS
+            // relights it then, as on wake.
+            if rc == .success { schedule(after: Daemon.relightDelay, reassert: true) }
+        }
     }
 
     static func perform(_ action: Policy.Action, on panel: CGDirectDisplayID) {

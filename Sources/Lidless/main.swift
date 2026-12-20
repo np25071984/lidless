@@ -11,7 +11,7 @@ let usage = """
     usage: lidless <command>
 
       start       start the service (writes its launchd file if needed)
-      stop        stop it and relight the panel; it starts again at the next login
+      stop        stop it, relight the panel and undo its mirroring; it starts again at the next login
       restart     restart it
       status      the service, the displays and their brightness
       logs        follow the service's log
@@ -69,7 +69,9 @@ case "status":
         let kind = CGDisplayIsBuiltin(id) != 0 ? "built-in" : "external"
         let level = Display.brightness(id).map { "brightness \($0)" } ?? "no brightness"
         let active = CGDisplayIsActive(id) != 0 ? "active" : "inactive"
-        print("display:  \(id) \(kind), \(active), \(level)")
+        let source = CGDisplayMirrorsDisplay(id)
+        let mirrors = source == kCGNullDirectDisplay ? "" : ", mirrors \(source)"
+        print("display:  \(id) \(kind), \(active)\(mirrors), \(level)")
     }
     exit(state.pid == nil ? 3 : 0)
 

@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="J3yVC3qPf66HsG4RRhLTHDUaHbcbSa6hrMnWEijTgeM">
 <title>lidless — clamshell mode without closing the lid</title>
-<meta name="description" content="Turns the built-in MacBook display off whenever an external monitor is connected, and restores its previous brightness when you unplug. Clamshell-mode behaviour without closing the lid.">
+<meta name="description" content="Keeps the built-in MacBook display dark whenever an external monitor is connected, with the pointer and every window on the monitor, and restores its previous brightness when you unplug. Clamshell-mode behaviour without closing the lid.">
 <meta property="og:title" content="lidless">
-<meta property="og:description" content="Turns the built-in MacBook display off whenever an external monitor is connected, and restores its previous brightness when you unplug. Clamshell-mode behaviour without closing the lid.">
+<meta property="og:description" content="Keeps the built-in MacBook display dark whenever an external monitor is connected, with the pointer and every window on the monitor, and restores its previous brightness when you unplug. Clamshell-mode behaviour without closing the lid.">
 <style>
   :root {
     --bg: #fbfbfd;
@@ -112,7 +112,7 @@
   <header class="hero">
     <h1>lidless</h1>
     <p class="lead">Clamshell mode without closing the lid.</p>
-    <p class="sub">Turns the built-in MacBook display off whenever an external monitor is connected, and restores its previous brightness when you unplug.</p>
+    <p class="sub">Keeps the built-in MacBook display dark whenever an external monitor is connected, with the pointer and every window on the monitor, and restores its previous brightness when you unplug.</p>
     <div class="actions">
       <a class="button primary" href="#install">Install</a>
       <a class="button" href="https://github.com/np25071984/lidless">Source on GitHub</a>
@@ -146,6 +146,7 @@
     <p><strong>Nothing turns the built-in screen off for you.</strong> macOS has no option to switch off the built-in display when an external monitor is connected. The only automatic way is to close the lid.</p>
     <p><strong>Turning it off by hand is a chore.</strong> It takes several presses of the brightness key, or a drag of the brightness slider all the way down: a routine nobody asked for, every time you dock.</p>
     <p><strong>It doesn't last.</strong> Whenever the Mac, or just its displays, wake from sleep, or you plug in the charger, macOS lights the built-in screen again, and you do it all over.</p>
+    <p><strong>A dark screen is still a screen.</strong> With its brightness at zero, the built-in panel is still part of the desktop: the pointer and windows wander onto it, and if it is the main display it keeps the menu bar, the Dock and every window, leaving the monitor an empty desktop.</p>
   </section>
 
   <section aria-labelledby="what">
@@ -156,12 +157,16 @@
         <p>Plug in an external monitor and the built-in panel's backlight goes off, with the lid still open. It goes dark again after wake, of the Mac or just its displays, after plugging in the charger, and after login, when macOS turns it back on.</p>
       </div>
       <div class="card">
+        <h3>The pointer stays on the monitor</h3>
+        <p>The dark panel is mirrored to the monitor, so it is no screen of its own: the pointer cannot reach it, and the menu bar, the Dock and every window are on the monitor.</p>
+      </div>
+      <div class="card">
         <h3>Bright again when you unplug</h3>
         <p>Disconnect and the panel comes back at the brightness it had before.</p>
       </div>
       <div class="card">
         <h3>Never fights you</h3>
-        <p>Brightness is only set when you dock or undock, and when macOS turns the panel back on, so in between, adjusting the built-in panel by hand, or macOS dimming it on battery, is left alone. Stopping the service relights the panel.</p>
+        <p>Brightness is only set when you dock or undock, and when macOS turns the panel back on, so in between, adjusting the built-in panel by hand, or macOS dimming it on battery, is left alone. A mirror you set up yourself is kept. Stopping the service relights the panel and puts back your arrangement.</p>
       </div>
     </div>
   </section>
@@ -171,14 +176,14 @@
     <ul class="facts">
       <li>One open-source binary, run as a background service. No app, Dock icon or menu bar.</li>
       <li>No privacy permission to grant, so upgrading or moving it needs nothing granted again.</li>
-      <li>About 2 to 4 seconds of CPU a day and a flat 3.4 MB of memory. The <a href="https://github.com/np25071984/lidless#cost">measurements</a> are in the README.</li>
+      <li>About 2 to 4 seconds of CPU a day and a flat 3.4 MB of memory. The <a href="https://github.com/np25071984/lidless#performance-impact">measurements</a> are in the README.</li>
       <li>Controlled with <a href="https://github.com/np25071984/lidless#commands">a few commands</a>: <code>lidless status</code>, <code>on</code>, <code>off</code> and the rest.</li>
     </ul>
   </section>
 
   <section aria-labelledby="limit">
     <h2 id="limit">One thing to know</h2>
-    <p>The panel goes dark but stays a display as far as macOS is concerned, so in extended-display mode the pointer and windows can still wander onto the black screen. Mirroring the built-in display to the external one avoids it.</p>
+    <p>lidless darkens the panel and mirrors it rather than disabling it: disabling needs private calls that can leave the Mac with no usable display if something goes wrong, and mirroring at worst shows the same picture twice. To use the panel as a second screen while docked, run <code>lidless stop</code>. An iPad used with Sidecar, or a screen you AirPlay to, counts as a monitor: run <code>lidless stop</code> while you use one. Setups with several monitors have not been checked on a real desk yet; see <a href="https://github.com/np25071984/lidless#what-it-doesnt-do">what it doesn't do</a>.</p>
   </section>
 
   <section id="install" aria-labelledby="install-h">
